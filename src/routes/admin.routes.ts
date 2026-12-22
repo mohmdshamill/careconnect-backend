@@ -1,0 +1,20 @@
+import { Router } from "express";
+import * as admin from "../controllers/admin.controller";
+import { requireAuth, requireRole } from "../middlewares/auth.middleware";
+import { validate } from "../middlewares/validate.middleware";
+import { userStatusSchema, verifySchema } from "../validators/schemas";
+
+const router = Router();
+router.use(requireAuth, requireRole("ADMIN"));
+router.get("/stats", admin.stats);
+router.get("/users", admin.users);
+router.patch("/users/:id", validate(userStatusSchema), admin.setUserStatus);
+router.get("/providers/:kind", admin.providers);
+router.patch("/providers/:kind/:id", validate(verifySchema), admin.verify);
+router.get("/bookings", admin.bookings);
+router.get("/payments", admin.payments);
+router.get("/bookings.csv", admin.bookingsCsv);
+router.get("/home-visits", admin.homeVisits);
+router.get("/ml", admin.mlInfo);
+router.post("/ml/retrain", admin.retrain);
+export default router;

@@ -1,0 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  HOSPITAL
+  PHARMACY
+  PROVIDER
+  ADMIN
+  DOCTOR
+}
+
+enum VerifyStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  PAID
+  REFUNDED
+}
+
+enum StockStatus {
+  IN_STOCK
+  LOW_STOCK
+  OUT_OF_STOCK
+}
+
+enum VisitStatus {
+  REQUESTED
+  ACCEPTED
+  ON_THE_WAY
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         Role     @default(PATIENT)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  hospital      Hospital?
+  doctor        Doctor?
+  pharmacy      Pharmacy?
+  provider      CareProvider?
+  bookings      Booking[]
+  homeVisits    HomeVisitRequest[]
+  notifications Notification[]
+}
+
+model Hospital {
+  id          String       @id @default(cuid())
+  ownerId     String       @unique
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  address     String
+  city        String
+  phone       String
+  latitude    Float?
+  longitude   Float?
+  status      VerifyStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  doctors     Doctor[]
+}
+
+model Doctor {
+  id                String              @id @default(cuid())
+  userId            String?             @unique
+  user              User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  hospitalId        String
+  hospital          Hospital            @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name              String
+  specialization    String
+  qualification     String?
+  fee               Int
+  avgConsultMinutes Int                 @default(10)
+  delayMinutes      Int                 @default(0)
+  isActive          Boolean             @default(true)
+  schedules         DoctorSchedule[]
+  sessions          TokenSession[]
+  waitingRecords    WaitingTimeRecord[]
+}
+
+model DoctorSchedule {
+  id        String @id @default(cuid())
+  doctorId  String
+  doctor    Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  dayOfWeek Int // 0 = Sunday
+  startTime String // HH:mm
+  endTime   String
+  maxTokens Int
+
+  @@unique([doctorId, dayOfWeek, startTime])
+}
+
+/// One doctor's token queue for one date ("Tokens" in the synopsis).
+model TokenSession {
+  id           String    @id @default(cuid())
+  doctorId     String
+  doctor       Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  date         String // YYYY-MM-DD
+  startTime    String
+  endTime      String
+  maxTokens    Int
+  currentToken Int       @default(0)
+  bookings     Booking[]
+
+  @@unique([doctorId, date, startTime])
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  code        String        @unique
+  sessionId   String
+  session     TokenSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  patientId   String
+  patient     User          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientName String
+  tokenNumber Int
+  status      BookingStatus @default(PENDING_PAYMENT)
+  /// "sessionId:tokenNumber" while the token is held, null once released.
+  slotKey     String?       @unique
+  /// "sessionId:patientId" while active, so a patient holds one token per queue.
+  patientKey  String?       @unique
+  calledAt    DateTime?
+  createdAt   DateTime      @default(now())
+  payment     Payment?
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  bookingId  String        @unique
+  booking    Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount     Int
+  method     String
+  reference  String        @unique
+  status     PaymentStatus @default(PAID)
+  paidAt     DateTime      @default(now())
+  refundedAt DateTime?
+}
+
+model Pharmacy {
+  id        String          @id @default(cuid())
+  ownerId   String          @unique
+  owner     User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  address   String
+  city      String
+  phone     String
+  openTime  String
+  closeTime String
+  latitude  Float?
+  longitude Float?
+  status    VerifyStatus    @default(PENDING)
+  createdAt DateTime        @default(now())
+  stock     MedicineStock[]
+}
+
+model Medicine {
+  id          String          @id @default(cuid())
+  name        String
+  genericName String          @default("")
+  form        String
+  strength    String          @default("")
+  stock       MedicineStock[]
+
+  @@unique([name, form, strength])
+}
+
+model MedicineStock {
+  id         String      @id @default(cuid())
+  pharmacyId String
+  pharmacy   Pharmacy    @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  medicineId String
+  medicine   Medicine    @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  status     StockStatus @default(IN_STOCK)
+  price      Float?
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([pharmacyId, medicineId])
+}
+
+model CareProvider {
+  id          String             @id @default(cuid())
+  ownerId     String             @unique
+  owner       User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  city        String
+  phone       String
+  services    String[]
+  status      VerifyStatus       @default(PENDING)
+  createdAt   DateTime           @default(now())
+  visits      HomeVisitRequest[]
+}
+
+model HomeVisitRequest {
+  id         String       @id @default(cuid())
+  code       String       @unique
+  patientId  String
+  patient    User         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   CareProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  service    String
+  date       String
+  time       String
+  address    String
+  city       String
+  latitude   Float?
+  longitude  Float?
+  notes      String?
+  status     VisitStatus  @default(REQUESTED)
+  history    Json         @default("[]")
+  createdAt  DateTime     @default(now())
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model WaitingTimeRecord {
+  id                 String   @id @default(cuid())
+  doctorId           String
+  doctor             Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patientsAhead      Int
+  tokenNumber        Int
+  avgConsultMinutes  Int
+  doctorDelayMinutes Int
+  hourOfDay          Int
+  actualWaitMinutes  Int
+  createdAt          DateTime @default(now())
+}
