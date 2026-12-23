@@ -31,6 +31,16 @@ export async function nearby(req: Request, res: Response) {
   res.json(list.map((p) => locate(p, req)).sort(nearest));
 }
 
+export async function show(req: Request, res: Response) {
+  const pharmacy = await pharmacyModel.findVerified(param(req, "id"));
+  if (!pharmacy) throw notFound("Pharmacy");
+  const { stock, ...rest } = pharmacy;
+  res.json({
+    ...locate(rest, req),
+    stock: stock.map((s) => ({ id: s.id, status: s.status, price: s.price, updatedAt: s.updatedAt, medicine: s.medicine })),
+  });
+}
+
 export async function searchMedicine(req: Request, res: Response) {
   const q = query(req, "q");
   if (q.length < 2) throw badRequest("Type at least 2 letters of the medicine name");

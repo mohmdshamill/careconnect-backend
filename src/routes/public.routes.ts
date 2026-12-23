@@ -21,6 +21,7 @@ router.get("/doctors/:doctorId/availability", hospital.doctorAvailability);
 router.get("/medicines/search", pharmacy.searchMedicine);
 router.get("/medicines/suggest", pharmacy.suggest);
 router.get("/pharmacies", pharmacy.nearby);
+router.get("/pharmacies/:id", pharmacy.show);
 router.get("/home-care/providers", homecare.providers);
 router.post("/assistant/chat", chatLimiter, validate(chatSchema), assistant.chat);
 export default router;

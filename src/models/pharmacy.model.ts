@@ -7,6 +7,11 @@ export const pharmacyModel = {
       where: { status: "VERIFIED", city: city ? { contains: city, mode: "insensitive" } : undefined },
       take: 100,
     }),
+  findVerified: (id: string) =>
+    prisma.pharmacy.findFirst({
+      where: { id, status: "VERIFIED" },
+      include: { stock: { include: { medicine: true }, orderBy: { medicine: { name: "asc" } } } },
+    }),
   findByOwner: (ownerId: string) =>
     prisma.pharmacy.findUnique({
       where: { ownerId },
